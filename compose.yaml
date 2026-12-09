@@ -1,0 +1,15 @@
+services:
+  velodrome-rank-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19613:8000"
+    environment:
+      VELODROME_HOST: "0.0.0.0"
+      VELODROME_PORT: "8000"
+      VELODROME_DB_PATH: "/tmp/velodrome_track_rank.sqlite3"
+      VELODROME_POLICY_PATH: "/app/configs/velodrome_rank_policy.json"
+      VELODROME_SEED_PATH: "/app/configs/track_slot_seed.json"
+      PYTHONPATH: "/app/src"
+    restart: unless-stopped

@@ -1,0 +1,71 @@
+{
+  "track_id": "VELO-250-PINE-01",
+  "circumference_m": 250.0,
+  "plank_species": "Siberian_Pine",
+  "reference_telemetry": [
+    {
+      "slot_id": "REF-01",
+      "track_humidity_pct": 46.5,
+      "bank_friction_mu": 0.62,
+      "lane_speed_kph": 54.0,
+      "plank_wear_idx": 0.14,
+      "air_density_kgm3": 1.19
+    },
+    {
+      "slot_id": "REF-02",
+      "track_humidity_pct": 48.0,
+      "bank_friction_mu": 0.59,
+      "lane_speed_kph": 58.5,
+      "plank_wear_idx": 0.18,
+      "air_density_kgm3": 1.18
+    },
+    {
+      "slot_id": "REF-03",
+      "track_humidity_pct": 44.2,
+      "bank_friction_mu": 0.66,
+      "lane_speed_kph": 48.0,
+      "plank_wear_idx": 0.11,
+      "air_density_kgm3": 1.21
+    },
+    {
+      "slot_id": "REF-04",
+      "track_humidity_pct": 51.0,
+      "bank_friction_mu": 0.55,
+      "lane_speed_kph": 63.0,
+      "plank_wear_idx": 0.24,
+      "air_density_kgm3": 1.17
+    },
+    {
+      "slot_id": "REF-05",
+      "track_humidity_pct": 45.8,
+      "bank_friction_mu": 0.64,
+      "lane_speed_kph": 51.5,
+      "plank_wear_idx": 0.16,
+      "air_density_kgm3": 1.20
+    },
+    {
+      "slot_id": "REF-06",
+      "track_humidity_pct": 49.5,
+      "bank_friction_mu": 0.57,
+      "lane_speed_kph": 60.2,
+      "plank_wear_idx": 0.21,
+      "air_density_kgm3": 1.18
+    }
+  ],
+  "default_maint_windows": [
+    {
+      "window_id": "MAINT-AM-SAND",
+      "start_min": 540,
+      "end_min": 600,
+      "zone": "stayer_line",
+      "activity": "pine_plank_sanding"
+    },
+    {
+      "window_id": "MAINT-PM-VARNISH",
+      "start_min": 840,
+      "end_min": 900,
+      "zone": "sprinter_lane",
+      "activity": "resin_spot_patch"
+    }
+  ]
+}

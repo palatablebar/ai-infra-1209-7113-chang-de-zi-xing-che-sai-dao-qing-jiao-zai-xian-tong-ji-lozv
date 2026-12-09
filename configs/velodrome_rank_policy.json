@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "track_name": "Siberian Pine 250m Indoor Oval",
+  "temperature": 1.35,
+  "max_free_energy": -0.25,
+  "welford_eps": 1e-8,
+  "pace_quotas": {
+    "sprint": 0.4,
+    "pursuit": 0.35,
+    "endurance": 0.25
+  },
+  "sliding_window_size": 3,
+  "max_consecutive_same_group": 1,
+  "proximity_decay_lambda": 0.08,
+  "maint_buffer_minutes": 0,
+  "min_rubber_grip_mu": 0.42,
+  "max_bank_angle_deg": 45.0,
+  "allowed_bike_types": [
+    "track_fixed",
+    "sprint_carbon",
+    "pursuit_aero",
+    "keirin_steel"
+  ],
+  "feature_weights": {
+    "grip_z": 1.45,
+    "humidity_z": -0.65,
+    "speed_z": 1.15,
+    "wear_z": -0.95,
+    "bank_margin": 1.3,
+    "pace_match": 1.85
+  }
+}

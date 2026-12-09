@@ -1,0 +1,25 @@
+{
+  "maint_windows": [
+    {
+      "window_id": "MW-SAND-0900",
+      "start_min": 540,
+      "end_min": 600,
+      "zone": "stayer_line",
+      "activity": "pine_plank_sanding"
+    },
+    {
+      "window_id": "MW-VARNISH-1400",
+      "start_min": 840,
+      "end_min": 900,
+      "zone": "sprinter_lane",
+      "activity": "resin_spot_patch"
+    },
+    {
+      "window_id": "MW-DIRTY-INVERTED",
+      "start_min": 1020,
+      "end_min": 960,
+      "zone": "all",
+      "activity": "corrupt_record_should_be_skipped_or_rejected"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "case_id": "CASE-SPRINT-VALID",
+      "cutoff_k": 4,
+      "predicted_items": [
+        {"slot_id": "SLOT-0800-SP", "pace_group": "sprint", "zone": "sprinter_lane", "start_min": 480},
+        {"slot_id": "SLOT-1000-EN", "pace_group": "endurance", "zone": "blue_band", "start_min": 600},
+        {"slot_id": "SLOT-1200-PR", "pace_group": "pursuit", "zone": "stayer_line", "start_min": 720},
+        {"slot_id": "SLOT-1100-SP", "pace_group": "sprint", "zone": "sprinter_lane", "start_min": 660}
+      ],
+      "relevance_by_slot": {
+        "SLOT-0800-SP": 3.0,
+        "SLOT-1100-SP": 2.0,
+        "SLOT-1200-PR": 1.0,
+        "SLOT-1000-EN": 0.0
+      }
+    },
+    {
+      "case_id": "CASE-EMPTY-RELEVANT",
+      "cutoff_k": 4,
+      "predicted_items": [
+        {"slot_id": "SLOT-0800-SP", "pace_group": "sprint", "zone": "sprinter_lane", "start_min": 480},
+        {"slot_id": "SLOT-1000-EN", "pace_group": "endurance", "zone": "blue_band", "start_min": 600}
+      ],
+      "relevance_by_slot": {}
+    },
+    {
+      "case_id": "CASE-ALL-NEGATIVE",
+      "cutoff_k": 4,
+      "predicted_items": [
+        {"slot_id": "SLOT-1000-EN", "pace_group": "endurance", "zone": "blue_band", "start_min": 600},
+        {"slot_id": "SLOT-1300-EN", "pace_group": "endurance", "zone": "blue_band", "start_min": 780}
+      ],
+      "relevance_by_slot": {
+        "SLOT-1000-EN": 0.0,
+        "SLOT-1300-EN": 0.0
+      }
+    },
+    {
+      "case_id": "CASE-EMPTY-PREDS",
+      "cutoff_k": 4,
+      "predicted_items": [],
+      "relevance_by_slot": {
+        "SLOT-0800-SP": 2.0
+      }
+    }
+  ]
+}
