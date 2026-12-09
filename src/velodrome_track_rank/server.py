@@ -19,6 +19,8 @@ ROUTE_MANIFEST: tuple[dict[str, str], ...] = (
     {"method": "GET", "path": "/healthz", "summary": "Service liveness and policy hash probe"},
     {"method": "GET", "path": "/routes", "summary": "JSON route manifest"},
     {"method": "POST", "path": "/api/track/rank", "summary": "End-to-end slot scoring, mixing, and maint filter"},
+    {"method": "POST", "path": "/api/track/reservations/batch", "summary": "Peak-hour coalesced reservation batch with invariant per-order schedules"},
+    {"method": "POST", "path": "/api/track/batch", "summary": "Alias of /api/track/reservations/batch"},
     {"method": "POST", "path": "/api/track/diversify", "summary": "Sliding-window pace diversity mixer"},
     {"method": "POST", "path": "/api/track/maint-filter", "summary": "Half-open plank maintenance filter & decay rerank"},
     {"method": "GET", "path": "/api/policy/state", "summary": "Active policy version, history, and cache state"},
@@ -46,7 +48,7 @@ def make_handler_class(orchestrator: VelodromeRankOrchestrator) -> type[BaseHTTP
             self.end_headers()
             self.wfile.write(body)
 
-        def _read_json_body(self) -> dict[str, Any]:
+        def _read_json_body(self, max_bytes: int = 2 * 1024 * 1024) -> dict[str, Any]:
             raw_len = self.headers.get("Content-Length", "0")
             try:
                 content_length = int(raw_len)
@@ -54,8 +56,8 @@ def make_handler_class(orchestrator: VelodromeRankOrchestrator) -> type[BaseHTTP
                 raise OrchestratorRequestError("INVALID_CONTENT_LENGTH", "invalid Content-Length header") from exc
             if content_length <= 0:
                 raise OrchestratorRequestError("EMPTY_REQUEST_BODY", "JSON request body is required")
-            if content_length > 2 * 1024 * 1024:
-                raise OrchestratorRequestError("PAYLOAD_TOO_LARGE", "request body exceeds 2MB limit")
+            if content_length > max_bytes:
+                raise OrchestratorRequestError("PAYLOAD_TOO_LARGE", f"request body exceeds {max_bytes // (1024 * 1024)}MB limit")
             raw_bytes = self.rfile.read(content_length)
             try:
                 parsed = json.loads(raw_bytes.decode("utf-8"))
@@ -107,6 +109,10 @@ def make_handler_class(orchestrator: VelodromeRankOrchestrator) -> type[BaseHTTP
                 if path == "/api/track/rank":
                     body = self._read_json_body()
                     self._send_json(HTTPStatus.OK, orchestrator.rank_pipeline(body))
+                    return
+                if path in ("/api/track/reservations/batch", "/api/track/batch"):
+                    body = self._read_json_body(max_bytes=16 * 1024 * 1024)
+                    self._send_json(HTTPStatus.OK, orchestrator.run_reservation_batch(body))
                     return
                 if path == "/api/track/diversify":
                     body = self._read_json_body()

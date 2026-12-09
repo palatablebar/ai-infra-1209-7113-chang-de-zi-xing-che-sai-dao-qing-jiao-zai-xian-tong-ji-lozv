@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from velodrome_track_rank.bank_safety_ranker.service import BankSafetyRankerService
+from velodrome_track_rank.plank_maint_rerank.contracts import MaintWindow
 from velodrome_track_rank.plank_maint_rerank.service import PlankMaintRerankService
 from velodrome_track_rank.velodrome_journal.service import VelodromeJournalService
 from velodrome_track_rank.velodrome_wal_db import (
@@ -146,6 +147,21 @@ class TrackPolicyVaultService:
         buf_min = int(policy.get("maint_buffer_minutes", 0))
         if buf_min < 0 or buf_min > 120:
             raise PolicyValidationError("INVALID_MAINT_BUFFER", "maint_buffer_minutes must lie in [0, 120]")
+
+        # Versioned maintenance strategy: optional disabled half-open windows that batch
+        # schedules must exclude under the currently active policy generation.
+        policy_windows = policy.get("maint_windows")
+        if policy_windows is not None:
+            if not isinstance(policy_windows, list):
+                raise PolicyValidationError("INVALID_MAINT_WINDOWS", "policy.maint_windows must be a list")
+            for idx, row in enumerate(policy_windows):
+                try:
+                    MaintWindow.from_mapping(row)
+                except Exception as exc:  # MaintFilterError carries its own domain code
+                    code = getattr(exc, "code", "INVALID_MAINT_WINDOW")
+                    raise PolicyValidationError(
+                        code, f"policy.maint_windows[{idx}] is invalid: {exc}"
+                    ) from exc
 
         return policy
 

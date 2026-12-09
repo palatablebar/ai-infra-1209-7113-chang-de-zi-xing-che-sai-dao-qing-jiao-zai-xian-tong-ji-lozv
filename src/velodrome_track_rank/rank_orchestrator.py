@@ -44,6 +44,10 @@ from velodrome_track_rank.track_policy_vault import (
 )
 from velodrome_track_rank.velodrome_journal import VelodromeJournalService
 from velodrome_track_rank.velodrome_wal_db import StalePolicyCommitError, VelodromeWalDb
+from velodrome_track_rank.reservation_batch import (
+    BatchError as ReservationBatchError,
+    ReservationBatchCoordinator,
+)
 
 
 class OrchestratorRequestError(ValueError):
@@ -93,6 +97,7 @@ class VelodromeRankOrchestrator:
             journal_service=self.journal,
         )
         self.evaluator = PaceRankEvalService()
+        self._batch_coordinator: ReservationBatchCoordinator | None = None
 
         self.seed_data = self._load_seed(resolved_seed)
         active = self.vault.get_active_policy()
@@ -111,6 +116,46 @@ class VelodromeRankOrchestrator:
 
     def rank_pipeline(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Run full ranking pipeline: prep -> Welford -> ranker -> diversity -> maint -> journal."""
+        return self._execute_rank_pipeline(payload)
+
+    def rank_pipeline_chunked(
+        self,
+        payload: Mapping[str, Any],
+        *,
+        candidate_chunk_size: int | None = None,
+        candidate_chunk_seed: int | None = None,
+        candidate_chunk_order: Sequence[int] | None = None,
+        pad_empty_chunks: bool = False,
+        maint_windows_override: Sequence[Mapping[str, Any]] | None = None,
+        append_journal: bool = True,
+    ) -> dict[str, Any]:
+        """Run the same pipeline with order-independent chunked candidate safety scoring.
+
+        Chunk boundaries, shuffled chunk order, and empty padding slots cannot change the
+        safety scores, diversity order, or final schedule relative to a full per-order run.
+        """
+        return self._execute_rank_pipeline(
+            payload,
+            candidate_chunk_size=candidate_chunk_size,
+            candidate_chunk_seed=candidate_chunk_seed,
+            candidate_chunk_order=candidate_chunk_order,
+            pad_empty_chunks=pad_empty_chunks,
+            maint_windows_override=maint_windows_override,
+            append_journal=append_journal,
+        )
+
+    def _execute_rank_pipeline(
+        self,
+        payload: Mapping[str, Any],
+        *,
+        candidate_chunk_size: int | None = None,
+        candidate_chunk_seed: int | None = None,
+        candidate_chunk_order: Sequence[int] | None = None,
+        pad_empty_chunks: bool = False,
+        maint_windows_override: Sequence[Mapping[str, Any]] | None = None,
+        append_journal: bool = True,
+    ) -> dict[str, Any]:
+        """Shared pipeline core used by single-order and coalesced batch execution."""
         if not isinstance(payload, Mapping):
             raise OrchestratorRequestError("INVALID_JSON_OBJECT", "request body must be a JSON object")
 
@@ -121,9 +166,12 @@ class VelodromeRankOrchestrator:
         if not isinstance(candidates_raw, Sequence) or isinstance(candidates_raw, (str, bytes)) or not candidates_raw:
             raise OrchestratorRequestError("MISSING_CANDIDATES", "non-empty candidates list is required")
 
-        maint_raw = payload.get("maint_windows")
-        if maint_raw is None:
-            maint_raw = self.seed_data.get("default_maint_windows", [])
+        if maint_windows_override is not None:
+            maint_raw = maint_windows_override
+        else:
+            maint_raw = payload.get("maint_windows")
+            if maint_raw is None:
+                maint_raw = self.seed_data.get("default_maint_windows", [])
         if not isinstance(maint_raw, Sequence) or isinstance(maint_raw, (str, bytes)):
             raise OrchestratorRequestError("INVALID_MAINT_WINDOWS", "maint_windows must be a list")
 
@@ -177,13 +225,26 @@ class VelodromeRankOrchestrator:
                 for c in candidates
             }
 
-            rank_res = self.ranker.score_and_rank(
-                rider=rider,
-                candidates=candidates,
-                normalized_features=norm_map,
-                weights=weights,
-                config_hash=active.config_hash,
-            )
+            if candidate_chunk_size is not None or candidate_chunk_order is not None:
+                rank_res = self.ranker.score_and_rank_chunked(
+                    rider=rider,
+                    candidates=candidates,
+                    normalized_features=norm_map,
+                    weights=weights,
+                    config_hash=active.config_hash,
+                    chunk_size=candidate_chunk_size,
+                    chunk_seed=candidate_chunk_seed,
+                    chunk_order=candidate_chunk_order,
+                    pad_empty=pad_empty_chunks,
+                )
+            else:
+                rank_res = self.ranker.score_and_rank(
+                    rider=rider,
+                    candidates=candidates,
+                    normalized_features=norm_map,
+                    weights=weights,
+                    config_hash=active.config_hash,
+                )
 
             top_k = int(payload.get("top_k", rider.top_k))
             mix_plan = self.mixer.mix(
@@ -204,18 +265,20 @@ class VelodromeRankOrchestrator:
                 maint_buffer_minutes=int(active.policy.get("maint_buffer_minutes", 0)),
             )
 
-            journal_entry = self.journal.append_decision(
-                entry_id=req_id,
-                config_hash=active.config_hash,
-                payload={
-                    "rider_id": rider.rider_id,
-                    "policy_version": active.version,
-                    "ood_rejected": rank_res.ood_rejected,
-                    "free_energy": round(rank_res.free_energy, 6),
-                    "kept_slot_ids": [s.slot_id for s in rerank_res.kept_slots],
-                    "excluded_count": len(rerank_res.excluded_slots),
-                },
-            )
+            journal_entry = None
+            if append_journal:
+                journal_entry = self.journal.append_decision(
+                    entry_id=req_id,
+                    config_hash=active.config_hash,
+                    payload={
+                        "rider_id": rider.rider_id,
+                        "policy_version": active.version,
+                        "ood_rejected": rank_res.ood_rejected,
+                        "free_energy": round(rank_res.free_energy, 6),
+                        "kept_slot_ids": [s.slot_id for s in rerank_res.kept_slots],
+                        "excluded_count": len(rerank_res.excluded_slots),
+                    },
+                )
         except (
             RiderPrepValidationError,
             TelemetryValidationError,
@@ -239,12 +302,27 @@ class VelodromeRankOrchestrator:
             "ranking": rank_res.to_dict(),
             "diversity_mix": mix_plan.to_dict(),
             "maint_rerank": rerank_res.to_dict(),
-            "journal_entry": {
-                "seq": journal_entry.seq,
-                "entry_hash": journal_entry.entry_hash,
-                "prev_hash": journal_entry.prev_hash,
-            },
+            "journal_entry": (
+                {
+                    "seq": journal_entry.seq,
+                    "entry_hash": journal_entry.entry_hash,
+                    "prev_hash": journal_entry.prev_hash,
+                }
+                if journal_entry is not None
+                else None
+            ),
         }
+
+    def run_reservation_batch(self, payload: Mapping[str, Any] | Sequence[Any]) -> dict[str, Any]:
+        """Coalesce a peak-hour batch of reservation orders with per-order invariant schedules."""
+        try:
+            if self._batch_coordinator is None:
+                self._batch_coordinator = ReservationBatchCoordinator(orchestrator=self)
+            return self._batch_coordinator.run_request(payload)
+        except ReservationBatchError as exc:
+            raise OrchestratorRequestError(
+                exc.code, exc.raw_message, status_code=exc.status_code
+            ) from exc
 
     def diversify_only(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Run standalone sliding-window diversity mixing over pre-scored candidate slots."""

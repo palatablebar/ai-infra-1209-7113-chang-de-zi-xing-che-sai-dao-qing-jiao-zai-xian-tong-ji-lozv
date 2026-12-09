@@ -11,6 +11,7 @@ from .service import (
     MaintRerankCache,
     PlankMaintRerankService,
     intervals_overlap_half_open,
+    merge_maint_windows,
 )
 
 __all__ = [
@@ -22,4 +23,5 @@ __all__ = [
     "PlankMaintRerankService",
     "RerankedTrackSlot",
     "intervals_overlap_half_open",
+    "merge_maint_windows",
 ]

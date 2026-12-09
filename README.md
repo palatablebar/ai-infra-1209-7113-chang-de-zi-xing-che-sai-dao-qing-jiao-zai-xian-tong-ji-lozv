@@ -16,6 +16,7 @@
 6. `track_policy_vault`：基于 SQLite WAL `BEGIN IMMEDIATE` 事务乐观锁管理配速配额与维护权重版本（发布与回滚），拒绝陈旧版本号并发提交，变更 `config_hash` 后同步失效下游缓存。
 7. `velodrome_journal`：SHA-256 哈希链排序凭证日志，支持全链篡改核验与 `fsync + os.replace` 原子 JSON 快照导出。
 8. `pace_rank_eval`：离线计算 NDCG@k、MRR 与类内多样性 ILD，显式隔离空正例集合、全负样本桶与空预测集合。
+9. `reservation_batch`：晚训高峰预约合批调度。确定性"短单优先 SJF + FIFO 平局 + 容量/等待预算切批"规划器决定跨组凑批并把每条拼批决策写入哈希链；候选时段支持乱序切批、`chunk_order` 置换与空槽/`valid_mask=False` 填充，分块内逐槽独立打分、全局归约 Softmax，安全分、配速打散顺序与终排单与完整逐单结果逐元素一致（概率 `<1e-9`、终分 `<1e-6`）；逐单按当前策略版本重读版本化 `maint_windows`，并发发布/回滚后新排期立即按当前版本排除停用时段；流式单飞执行 + 最大单订单探针，同负载峰值内存不超过逐单的两倍（报告 `peak_ratio_vs_single_order` / `within_limit`）。
 
 ## 快速运行
 
@@ -32,6 +33,16 @@ PYTHONPATH=src python3 -m velodrome_track_rank.cli demo
 PYTHONPATH=src python3 -m velodrome_track_rank.cli degraded
 PYTHONPATH=src python3 -m velodrome_track_rank.cli policy state
 PYTHONPATH=src python3 -m velodrome_track_rank.cli eval
+
+# 晚训高峰合批：生成确定性长短混跑负载（或 --input sample_data/reservation_batch_peak.json）
+PYTHONPATH=src python3 -m velodrome_track_rank.cli run --orders 12 --seed 20261209 --summary
+PYTHONPATH=src python3 -m velodrome_track_rank.cli run --input sample_data/reservation_batch_peak.json
+# 逐单 vs 合批流式内存/吞吐/分块不变性压测（内存 SLO 比值 <= 2.0，不变性零偏差）
+PYTHONPATH=src python3 -m velodrome_track_rank.cli bench --orders 24
+# 随机乱序切批/补空槽/脏单/策略并发换版回滚对抗验证
+PYTHONPATH=src python3 -m velodrome_track_rank.cli fuzz --iterations 60
+# 脚本化并发换版 + 陈旧写拒绝 + 回滚的故障重放
+PYTHONPATH=src python3 -m velodrome_track_rank.cli fault-replay
 ```
 
 ### 启动 HTTP JSON 服务
@@ -47,6 +58,7 @@ docker compose up --build
 - `GET /healthz`：健康检查与当前生效 `config_hash`
 - `GET /routes`：路由清单
 - `POST /api/track/rank`：完整预约时段精排、配速打散、修板窗过滤与日志落链
+- `POST /api/track/reservations/batch`（别名 `POST /api/track/batch`）：晚训高峰预约合批，返回拼批计划、逐单等价排期、内存 SLO 与拼批日志凭证
 - `POST /api/track/diversify`：独立配速滑动窗口打散
 - `POST /api/track/maint-filter`：独立半开维护窗过滤与临近衰减重排
 - `GET /api/policy/state`：查询当前策略版本、历史与下游缓存状态

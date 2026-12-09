@@ -30,6 +30,41 @@ def intervals_overlap_half_open(
     return start_a < end_b and start_b < end_a
 
 
+def merge_maint_windows(
+    *window_groups: Sequence[MaintWindow | Mapping[str, Any]] | None,
+) -> list[dict[str, Any]]:
+    """Merge request, current-policy, and seed-default windows with stable de-duplication.
+
+    Groups are applied in priority order; the first occurrence of the same
+    ``(window_id, interval, zone, activity)`` wins so collision attribution stays deterministic.
+    """
+    merged: list[dict[str, Any]] = []
+    seen: set[tuple[Any, ...]] = set()
+    for group in window_groups:
+        for raw in group or ():
+            if isinstance(raw, MaintWindow):
+                row = raw.to_dict()
+            elif isinstance(raw, Mapping):
+                row = dict(raw)
+            else:
+                raise MaintFilterError("INVALID_MAINT_ROW", "maintenance window must be a mapping")
+            try:
+                key = (
+                    str(row.get("window_id", "")),
+                    int(row["start_min"]),
+                    int(row["end_min"]),
+                    str(row.get("zone", "all")).strip().lower(),
+                    str(row.get("activity", "plank_sanding")).strip(),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise MaintFilterError("INVALID_MAINT_WINDOW", f"cannot merge maintenance window: {exc}") from exc
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(row)
+    return merged
+
+
 class MaintRerankCache:
     """Config-hash-bound cache for maintenance rerank outcomes."""
 
